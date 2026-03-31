@@ -14,6 +14,13 @@ from src.preprocessing import (
     run_preprocessing,
 )
 
+from src.features import (
+    add_delinquency_features,
+    add_income_features,
+    add_debt_features,
+    run_feature_engineering,
+)
+
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -93,3 +100,75 @@ def test_run_preprocessing_no_nulls(sample_df):
 def test_run_preprocessing_shape(sample_df):
     result = run_preprocessing(sample_df)
     assert len(result) < len(sample_df), "Invalid rows should be removed"
+
+    from src.features import (
+    add_delinquency_features,
+    add_income_features,
+    add_debt_features,
+    run_feature_engineering,
+)
+
+
+@pytest.fixture
+def clean_df():
+    """Minimal clean DataFrame (post-preprocessing schema)."""
+    return pd.DataFrame({
+        "target":            [0, 1, 0, 1],
+        "revolving_util":    [0.3, 0.9, 0.0, 1.0],
+        "age":               [35, 45, 28, 60],
+        "late_30_59":        [0, 2, 0, 1],
+        "debt_ratio":        [0.3, 0.6, 0.2, 0.8],
+        "monthly_income":    [5000.0, 3000.0, 8000.0, 2000.0],
+        "open_credit_lines": [4, 8, 2, 6],
+        "late_90":           [0, 1, 0, 2],
+        "real_estate_loans": [1, 0, 1, 0],
+        "late_60_89":        [0, 1, 0, 0],
+        "dependents":        [2.0, 0.0, 1.0, 3.0],
+        "income_missing":    [0, 1, 0, 0],
+        "age_band":          ["26-35", "36-45", "18-25", "56-65"],
+    })
+
+
+def test_total_late_payments(clean_df):
+    result = add_delinquency_features(clean_df)
+    expected = clean_df["late_30_59"] + clean_df["late_60_89"] + clean_df["late_90"]
+    pd.testing.assert_series_equal(
+        result["total_late_payments"].reset_index(drop=True),
+        expected.reset_index(drop=True),
+        check_names=False
+    )
+
+
+def test_has_severe_delinquency(clean_df):
+    result = add_delinquency_features(clean_df)
+    assert result["has_severe_delinquency"].isin([0, 1]).all()
+    assert result.loc[result["late_90"] > 0, "has_severe_delinquency"].eq(1).all()
+
+
+def test_income_per_dependent_no_division_error(clean_df):
+    result = add_income_features(clean_df)
+    assert result["income_per_dependent"].isnull().sum() == 0
+    assert not result["income_per_dependent"].isin([np.inf, -np.inf]).any()
+
+
+def test_estimated_monthly_debt_no_nulls(clean_df):
+    result = add_income_features(clean_df)
+    assert result["estimated_monthly_debt"].isnull().sum() == 0
+
+
+def test_debt_to_income_flag_threshold(clean_df):
+    result = add_debt_features(clean_df)
+    high_dti = clean_df["debt_ratio"] > 0.5
+    assert result.loc[high_dti, "debt_to_income_flag"].eq(1).all()
+    assert result.loc[~high_dti, "debt_to_income_flag"].eq(0).all()
+
+
+def test_run_feature_engineering_column_count(clean_df):
+    result = run_feature_engineering(clean_df)
+    new_cols = [
+        "total_late_payments", "has_severe_delinquency",
+        "income_per_dependent", "estimated_monthly_debt",
+        "debt_to_income_flag", "credit_line_utilization",
+    ]
+    for col in new_cols:
+        assert col in result.columns, f"Missing column: {col}"
