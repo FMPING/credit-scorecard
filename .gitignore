@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# Data — never commit raw or processed data
+data/raw/
+data/processed/
+
+# Model artifacts — too large for git
+models/
+
+# Environment variables
+.env
+
+# MLflow tracking
+mlruns/
+
+# Build
+*.egg-info/
+dist/
+build/
